@@ -1,0 +1,59 @@
+@page "/register"
+@layout TaskFlow.Web.Layout.BlankLayout
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Create account - TaskFlow</PageTitle>
+
+<div class="auth-card">
+    <div class="auth-brand">
+        <span class="brand-mark">TF</span>
+        <span class="brand-name">TaskFlow</span>
+    </div>
+    <h1>Create your account</h1>
+    <p class="auth-subtitle">Start organizing your team's work in minutes.</p>
+
+    <EditForm Model="_model" OnValidSubmit="HandleRegister">
+        <div class="form-group">
+            <label>Full name</label>
+            <InputText @bind-Value="_model.DisplayName" class="form-control" placeholder="Jane Doe" />
+        </div>
+        <div class="form-group">
+            <label>Email</label>
+            <InputText @bind-Value="_model.Email" class="form-control" placeholder="you@company.com" />
+        </div>
+        <div class="form-group">
+            <label>Password</label>
+            <InputText @bind-Value="_model.Password" type="password" class="form-control" placeholder="At least 6 characters" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="auth-error">@_error</div>
+        }
+
+        <button type="submit" class="btn-primary btn-block" disabled="@_busy">
+            @(_busy ? "Creating account..." : "Create account")
+        </button>
+    </EditForm>
+
+    <p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>
+</div>
+
+@code {
+    private readonly RegisterRequest _model = new();
+    private string? _error;
+    private bool _busy;
+
+    private async Task HandleRegister()
+    {
+        _busy = true;
+        _error = await AuthService.RegisterAsync(_model);
+        _busy = false;
+
+        if (_error is null)
+        {
+            Navigation.NavigateTo("/", forceLoad: false);
+        }
+    }
+}

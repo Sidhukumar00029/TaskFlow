@@ -1,0 +1,184 @@
+@page "/projects/{ProjectId:int}"
+@attribute [Authorize]
+@inject ApiClient Api
+
+<PageTitle>@(_project?.Name ?? "Project") - TaskFlow</PageTitle>
+
+@if (_project is null)
+{
+    <p class="loading-text">Loading...</p>
+}
+else
+{
+    <div class="page-header">
+        <div>
+            <a href="/projects" class="back-link">&larr; Projects</a>
+            <h1><span class="project-dot" style="--accent:@_project.Color"></span> @_project.Name</h1>
+            <p class="page-subtitle">@_project.Description</p>
+        </div>
+        <button class="btn-primary" @onclick="OpenCreateModal">+ New task</button>
+    </div>
+
+    <div class="board">
+        @foreach (var column in Columns)
+        {
+            <div class="board-column"
+                 @ondragover="AllowDrop"
+                 @ondragover:preventDefault="true"
+                 @ondrop="() => Drop(column.Status)">
+                <div class="board-column-header">
+                    <span>@column.Title</span>
+                    <span class="board-count">@TasksFor(column.Status).Count</span>
+                </div>
+                <div class="board-column-body">
+                    @foreach (var task in TasksFor(column.Status))
+                    {
+                        <div class="task-card" draggable="true"
+                             @ondragstart="() => _draggingId = task.Id">
+                            <div class="task-card-top">
+                                <span class="priority-badge priority-@task.Priority.ToString().ToLower()">@task.Priority</span>
+                                <button class="icon-btn danger small" title="Delete task" @onclick="() => DeleteTask(task.Id)">&times;</button>
+                            </div>
+                            <div class="task-title">@task.Title</div>
+                            @if (!string.IsNullOrWhiteSpace(task.Description))
+                            {
+                                <p class="task-desc">@task.Description</p>
+                            }
+                            @if (task.DueDate.HasValue)
+                            {
+                                <div class="task-due @(IsOverdue(task) ? "overdue" : "")">
+                                    Due @task.DueDate.Value.ToString("MMM d")
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (TasksFor(column.Status).Count == 0)
+                    {
+                        <div class="column-empty">Drop tasks here</div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (_showModal)
+{
+    <div class="modal-backdrop" @onclick="CloseModal">
+        <div class="modal-card" @onclick:stopPropagation="true">
+            <h2>New task</h2>
+            <EditForm Model="_newTask" OnValidSubmit="CreateTask">
+                <div class="form-group">
+                    <label>Title</label>
+                    <InputText @bind-Value="_newTask.Title" class="form-control" placeholder="e.g. Design email template" />
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <InputTextArea @bind-Value="_newTask.Description" class="form-control" rows="3" placeholder="Optional details" />
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Priority</label>
+                        <InputSelect @bind-Value="_newTask.Priority" class="form-control">
+                            <option value="@TaskPriorityDto.Low">Low</option>
+                            <option value="@TaskPriorityDto.Medium">Medium</option>
+                            <option value="@TaskPriorityDto.High">High</option>
+                        </InputSelect>
+                    </div>
+                    <div class="form-group">
+                        <label>Due date</label>
+                        <InputDate @bind-Value="_dueDate" class="form-control" />
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="submit" class="btn-primary" disabled="@_creating">@(_creating ? "Creating..." : "Create task")</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int ProjectId { get; set; }
+
+    private ProjectDto? _project;
+    private List<TaskItemDto> _tasks = new();
+    private bool _showModal;
+    private bool _creating;
+    private int? _draggingId;
+    private TaskCreateDto _newTask = new();
+    private DateTime? _dueDate;
+
+    private record Column(TaskStatusDto Status, string Title);
+    private static readonly Column[] Columns =
+    {
+        new(TaskStatusDto.ToDo, "To Do"),
+        new(TaskStatusDto.InProgress, "In Progress"),
+        new(TaskStatusDto.Done, "Done")
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _project = await Api.GetProjectAsync(ProjectId);
+        _tasks = await Api.GetTasksAsync(ProjectId);
+    }
+
+    private List<TaskItemDto> TasksFor(TaskStatusDto status) =>
+        _tasks.Where(t => t.Status == status).ToList();
+
+    private void AllowDrop() { }
+
+    private async Task Drop(TaskStatusDto newStatus)
+    {
+        if (_draggingId is null) return;
+
+        var task = _tasks.FirstOrDefault(t => t.Id == _draggingId);
+        if (task is null || task.Status == newStatus)
+        {
+            _draggingId = null;
+            return;
+        }
+
+        task.Status = newStatus;
+        await Api.UpdateTaskStatusAsync(task.Id, newStatus);
+        _draggingId = null;
+    }
+
+    private void OpenCreateModal()
+    {
+        _newTask = new TaskCreateDto { ProjectId = ProjectId };
+        _dueDate = null;
+        _showModal = true;
+    }
+
+    private void CloseModal() => _showModal = false;
+
+    private async Task CreateTask()
+    {
+        _creating = true;
+        _newTask.DueDate = _dueDate;
+        var success = await Api.CreateTaskAsync(_newTask);
+        _creating = false;
+
+        if (success)
+        {
+            _showModal = false;
+            await LoadData();
+        }
+    }
+
+    private async Task DeleteTask(int id)
+    {
+        await Api.DeleteTaskAsync(id);
+        await LoadData();
+    }
+
+    private static bool IsOverdue(TaskItemDto task) =>
+        task.DueDate.HasValue && task.DueDate.Value.Date < DateTime.UtcNow.Date && task.Status != TaskStatusDto.Done;
+}

@@ -1,0 +1,105 @@
+@page "/"
+@attribute [Authorize]
+@inject ApiClient Api
+
+<PageTitle>Dashboard - TaskFlow</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Dashboard</h1>
+        <p class="page-subtitle">A snapshot of everything across your projects.</p>
+    </div>
+</div>
+
+@if (_stats is null)
+{
+    <p class="loading-text">Loading...</p>
+}
+else
+{
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-value">@_stats.TotalProjects</div>
+            <div class="stat-label">Projects</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@_stats.TotalTasks</div>
+            <div class="stat-label">Total tasks</div>
+        </div>
+        <div class="stat-card accent-progress">
+            <div class="stat-value">@_stats.InProgressCount</div>
+            <div class="stat-label">In progress</div>
+        </div>
+        <div class="stat-card accent-done">
+            <div class="stat-value">@_stats.DoneCount</div>
+            <div class="stat-label">Completed</div>
+        </div>
+        <div class="stat-card accent-overdue">
+            <div class="stat-value">@_stats.OverdueCount</div>
+            <div class="stat-label">Overdue</div>
+        </div>
+    </div>
+
+    <div class="progress-panel">
+        <div class="progress-panel-header">
+            <span>Overall completion</span>
+            <span>@CompletionPercent%</span>
+        </div>
+        <div class="progress-track">
+            <div class="progress-fill" style="width:@(CompletionPercent)%"></div>
+        </div>
+    </div>
+}
+
+<div class="section-heading">
+    <h2>Your projects</h2>
+    <a href="/projects" class="link-more">View all &rarr;</a>
+</div>
+
+@if (_projects is null)
+{
+    <p class="loading-text">Loading...</p>
+}
+else if (_projects.Count == 0)
+{
+    <div class="empty-state">
+        <p>No projects yet.</p>
+        <a href="/projects" class="btn-primary">Create your first project</a>
+    </div>
+}
+else
+{
+    <div class="project-grid">
+        @foreach (var project in _projects.Take(6))
+        {
+            <a class="project-card" href="@($"/projects/{project.Id}")" style="--accent:@project.Color">
+                <div class="project-card-top">
+                    <span class="project-dot"></span>
+                    <span class="project-name">@project.Name</span>
+                </div>
+                <p class="project-desc">@project.Description</p>
+                <div class="project-progress-track">
+                    <div class="project-progress-fill" style="width:@(ProjectPercent(project))%"></div>
+                </div>
+                <div class="project-card-footer">
+                    <span>@project.DoneCount / @project.TaskCount tasks done</span>
+                </div>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    private DashboardStatsDto? _stats;
+    private List<ProjectDto>? _projects;
+
+    private int CompletionPercent => _stats is { TotalTasks: > 0 } ? (int)Math.Round(_stats.DoneCount * 100.0 / _stats.TotalTasks) : 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _stats = await Api.GetDashboardStatsAsync();
+        _projects = await Api.GetProjectsAsync();
+    }
+
+    private static int ProjectPercent(ProjectDto p) => p.TaskCount == 0 ? 0 : (int)Math.Round(p.DoneCount * 100.0 / p.TaskCount);
+}

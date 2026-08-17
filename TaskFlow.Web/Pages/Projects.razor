@@ -1,0 +1,130 @@
+@page "/projects"
+@attribute [Authorize]
+@inject ApiClient Api
+
+<PageTitle>Projects - TaskFlow</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Projects</h1>
+        <p class="page-subtitle">Everything your team is working on.</p>
+    </div>
+    <button class="btn-primary" @onclick="OpenCreateModal">+ New project</button>
+</div>
+
+@if (_projects is null)
+{
+    <p class="loading-text">Loading...</p>
+}
+else if (_projects.Count == 0)
+{
+    <div class="empty-state">
+        <p>No projects yet. Create one to get started.</p>
+        <button class="btn-primary" @onclick="OpenCreateModal">+ New project</button>
+    </div>
+}
+else
+{
+    <div class="project-grid">
+        @foreach (var project in _projects)
+        {
+            <div class="project-card" style="--accent:@project.Color">
+                <a class="project-card-link" href="@($"/projects/{project.Id}")">
+                    <div class="project-card-top">
+                        <span class="project-dot"></span>
+                        <span class="project-name">@project.Name</span>
+                    </div>
+                    <p class="project-desc">@project.Description</p>
+                    <div class="project-progress-track">
+                        <div class="project-progress-fill" style="width:@(ProjectPercent(project))%"></div>
+                    </div>
+                    <div class="project-card-footer">
+                        <span>@project.DoneCount / @project.TaskCount tasks done</span>
+                    </div>
+                </a>
+                <button class="icon-btn danger" title="Delete project" @onclick="() => DeleteProject(project.Id)">&times;</button>
+            </div>
+        }
+    </div>
+}
+
+@if (_showModal)
+{
+    <div class="modal-backdrop" @onclick="CloseModal">
+        <div class="modal-card" @onclick:stopPropagation="true">
+            <h2>New project</h2>
+            <EditForm Model="_newProject" OnValidSubmit="CreateProject">
+                <div class="form-group">
+                    <label>Name</label>
+                    <InputText @bind-Value="_newProject.Name" class="form-control" placeholder="e.g. Q3 Marketing Launch" />
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <InputTextArea @bind-Value="_newProject.Description" class="form-control" rows="3" placeholder="What's this project about?" />
+                </div>
+                <div class="form-group">
+                    <label>Color</label>
+                    <div class="color-picker">
+                        @foreach (var color in Colors)
+                        {
+                            <button type="button" class="color-swatch @(color == _newProject.Color ? "selected" : "")"
+                                    style="background:@color" @onclick="() => _newProject.Color = color"></button>
+                        }
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="submit" class="btn-primary" disabled="@_creating">@(_creating ? "Creating..." : "Create project")</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private List<ProjectDto>? _projects;
+    private bool _showModal;
+    private bool _creating;
+    private ProjectCreateDto _newProject = new();
+
+    private static readonly string[] Colors = { "#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4", "#a855f7" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProjects();
+    }
+
+    private async Task LoadProjects()
+    {
+        _projects = await Api.GetProjectsAsync();
+    }
+
+    private void OpenCreateModal()
+    {
+        _newProject = new ProjectCreateDto { Color = Colors[0] };
+        _showModal = true;
+    }
+
+    private void CloseModal() => _showModal = false;
+
+    private async Task CreateProject()
+    {
+        _creating = true;
+        var created = await Api.CreateProjectAsync(_newProject);
+        _creating = false;
+
+        if (created is not null)
+        {
+            _showModal = false;
+            await LoadProjects();
+        }
+    }
+
+    private async Task DeleteProject(int id)
+    {
+        await Api.DeleteProjectAsync(id);
+        await LoadProjects();
+    }
+
+    private static int ProjectPercent(ProjectDto p) => p.TaskCount == 0 ? 0 : (int)Math.Round(p.DoneCount * 100.0 / p.TaskCount);
+}

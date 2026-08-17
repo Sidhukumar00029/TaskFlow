@@ -1,0 +1,59 @@
+@page "/login"
+@layout TaskFlow.Web.Layout.BlankLayout
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in - TaskFlow</PageTitle>
+
+<div class="auth-card">
+    <div class="auth-brand">
+        <span class="brand-mark">TF</span>
+        <span class="brand-name">TaskFlow</span>
+    </div>
+    <h1>Welcome back</h1>
+    <p class="auth-subtitle">Sign in to keep your projects moving.</p>
+
+    <EditForm Model="_model" OnValidSubmit="HandleLogin">
+        <div class="form-group">
+            <label>Email</label>
+            <InputText @bind-Value="_model.Email" class="form-control" placeholder="you@company.com" />
+        </div>
+        <div class="form-group">
+            <label>Password</label>
+            <InputText @bind-Value="_model.Password" type="password" class="form-control" placeholder="••••••••" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="auth-error">@_error</div>
+        }
+
+        <button type="submit" class="btn-primary btn-block" disabled="@_busy">
+            @(_busy ? "Signing in..." : "Sign in")
+        </button>
+    </EditForm>
+
+    <div class="auth-hint">
+        Demo account: <strong>demo@taskflow.dev</strong> / <strong>Demo123!</strong>
+    </div>
+
+    <p class="auth-switch">Don't have an account? <a href="/register">Create one</a></p>
+</div>
+
+@code {
+    private readonly LoginRequest _model = new();
+    private string? _error;
+    private bool _busy;
+
+    private async Task HandleLogin()
+    {
+        _busy = true;
+        _error = await AuthService.LoginAsync(_model);
+        _busy = false;
+
+        if (_error is null)
+        {
+            Navigation.NavigateTo("/", forceLoad: false);
+        }
+    }
+}
